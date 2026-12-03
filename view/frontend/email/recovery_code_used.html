@@ -1,0 +1,19 @@
+<!--
+/**
+ * Copyright (c) 2026. Volodymyr Hryvinskyi. All rights reserved.
+ * Author: Volodymyr Hryvinskyi <volodymyr@hryvinskyi.com>
+ * GitHub: https://github.com/hryvinskyi
+ */
+-->
+<!--@subject {{trans "A recovery code was used to sign in to your account"}} @-->
+<!--@vars {
+"var customer_name":"Customer name",
+"var changed_at":"When it was used"
+} @-->
+{{template config_path="design/email/header_template"}}
+
+<p>{{trans "Hello %name," name=$customer_name}}</p>
+<p>{{trans "One of your recovery codes was used to sign in to your account on %date. It cannot be used again." date=$changed_at}}</p>
+<p>{{trans "If this was not you, change your password and create new recovery codes right away."}}</p>
+
+{{template config_path="design/email/footer_template"}}

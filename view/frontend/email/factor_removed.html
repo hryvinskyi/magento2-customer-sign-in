@@ -1,0 +1,26 @@
+<!--
+/**
+ * Copyright (c) 2026. Volodymyr Hryvinskyi. All rights reserved.
+ * Author: Volodymyr Hryvinskyi <volodymyr@hryvinskyi.com>
+ * GitHub: https://github.com/hryvinskyi
+ */
+-->
+<!--@subject {{trans "A sign-in method was removed from your account"}} @-->
+<!--@vars {
+"var customer_name":"Customer name",
+"var method_label":"Sign-in method",
+"var factor_label":"Name of the sign-in method",
+"var changed_at":"When it was removed",
+"var removed_by_admin":"Removed by a store administrator"
+} @-->
+{{template config_path="design/email/header_template"}}
+
+<p>{{trans "Hello %name," name=$customer_name}}</p>
+<p>{{trans "A sign-in method was removed from your account on %date:" date=$changed_at}}</p>
+<p><strong>{{var method_label}}</strong> ({{var factor_label}})</p>
+{{depend removed_by_admin}}
+<p>{{trans "It was removed by a store administrator."}}</p>
+{{/depend}}
+<p>{{trans "If you did not expect this, change your password and contact us."}}</p>
+
+{{template config_path="design/email/footer_template"}}

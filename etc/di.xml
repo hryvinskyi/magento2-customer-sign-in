@@ -1,0 +1,130 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) 2026. Volodymyr Hryvinskyi. All rights reserved.
+ * Author: Volodymyr Hryvinskyi <volodymyr@hryvinskyi.com>
+ * GitHub: https://github.com/hryvinskyi
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\SignInMethodPoolInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\MethodPool"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\CustomerFactorsInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\CustomerFactors"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\FactorEnrolmentInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\FactorEnrolment"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\RecoveryCodesInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\RecoveryCodes"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\SignInFlowInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\SignInFlow"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\VerificationGateInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\VerificationGate"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\ParkedSignInInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Guard\PasswordCheckRegistry"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\RecentSignInInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\RecentSignIn"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\SecondStepRequirementInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\SecondStepRequirement"/>
+
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\Data\FactorInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Data\Factor"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\Data\EnrolmentResultInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Data\EnrolmentResult"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\Data\PendingSignInInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Data\PendingSignInView"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\Data\SignInOutcomeInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Data\SignInOutcome"/>
+
+    <preference for="Hryvinskyi\CustomerSignIn\Model\SignInOutcomeFactoryInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Data\SignInOutcomeFactoryAdapter"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\FactorStoreInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\ResourceModel\FactorStore"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\Recovery\RecoveryCodeStoreInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\ResourceModel\RecoveryCodeStore"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\Recovery\RecoveryCodeGeneratorInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Recovery\RandomRecoveryCodeGenerator"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\PendingSignInStoreInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\ResourceModel\PendingSignInStore"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\TransactionInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\ResourceModel\Transaction"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\PendingSignInLimitsInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\SignInSettings"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\VerifyFailureLimitInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\SignInSettings"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\RecentSignInWindowInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\SignInSettings"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\SecondStepRequirementSettingsInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\SignInSettings"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\FactorChangeNotificationSettingsInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\SignInSettings"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\CurrentWebsiteInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\CurrentWebsite"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\CustomerAccountScopeInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\CustomerAccountScope"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\Session\SessionOpenerInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionOpener"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\Session\SignInStampInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionSignInStamp"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\Notification\FactorChangeNotifierInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Notification\EmailFactorChangeNotifier"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\Guard\PasswordCheckRegistryInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Guard\PasswordCheckRegistry"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\Guard\PasswordSignInGuardInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Guard\PasswordSignInGuard"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\Session\SignedInCustomerInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionSignedInCustomer"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\Session\LoginTracesInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionLoginTraces"/>
+
+    <!-- Methods join the pool only from a global di.xml: an area di.xml naming this argument replaces the list. -->
+    <type name="Hryvinskyi\CustomerSignIn\Model\MethodPool">
+        <arguments>
+            <argument name="methods" xsi:type="array">
+                <item name="recovery" xsi:type="object">Hryvinskyi\CustomerSignIn\Model\Method\RecoveryMethod</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <type name="Hryvinskyi\CustomerSignIn\Model\ResourceModel\PendingSignInStore">
+        <arguments>
+            <argument name="session" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionSignInStamp">
+        <arguments>
+            <argument name="session" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionOpener">
+        <arguments>
+            <argument name="session" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionSignedInCustomer">
+        <arguments>
+            <argument name="session" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+    <!-- Proxies: the plugin that holds this is built in every area, and a session starts when it is built. -->
+    <type name="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionLoginTraces">
+        <arguments>
+            <argument name="session" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+            <argument name="visitor" xsi:type="object">Magento\Customer\Model\Visitor\Proxy</argument>
+        </arguments>
+    </type>
+
+    <!-- The password guard: in every area, since a password is checked by the storefront and the web APIs alike. -->
+    <type name="Magento\Customer\Api\AccountManagementInterface">
+        <plugin name="hryvinskyi_customer_sign_in_record_password_check"
+                type="Hryvinskyi\CustomerSignIn\Plugin\Customer\RecordPasswordCheck"/>
+    </type>
+    <type name="Magento\Customer\Model\Session">
+        <plugin name="hryvinskyi_customer_sign_in_park_password_sign_in"
+                type="Hryvinskyi\CustomerSignIn\Plugin\Customer\ParkPasswordSignIn"/>
+    </type>
+    <type name="Magento\Integration\Api\UserTokenIssuerInterface">
+        <plugin name="hryvinskyi_customer_sign_in_refuse_token_without_second_step"
+                type="Hryvinskyi\CustomerSignIn\Plugin\Integration\RefuseTokenWithoutSecondStep"/>
+    </type>
+</config>

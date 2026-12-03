@@ -1,0 +1,20 @@
+parameters:
+    level: 10
+    phpVersion: 80100
+    paths:
+        - .
+    excludePaths:
+        - vendor (?)
+    bootstrapFiles:
+        - ../../../../vendor/autoload.php
+        - ../../../../dev/tests/integration/framework/autoload.php
+    scanFiles:
+        - Test/phpstan/generated/DateTimeImmutableFactory.stub
+        - Test/phpstan/generated/EnrolmentResultInterfaceFactory.stub
+        - Test/phpstan/generated/FactorInterfaceFactory.stub
+        - Test/phpstan/generated/PendingSignInFactory.stub
+        - Test/phpstan/generated/PendingSignInInterfaceFactory.stub
+        - Test/phpstan/generated/SignInOutcomeInterfaceFactory.stub
+        - ../../../../dev/tests/integration/testsuite/Magento/GraphQl/Service/GraphQlRequest.php
+    scanDirectories:
+        - ../../../../dev/tests/integration/framework

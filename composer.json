@@ -1,0 +1,42 @@
+{
+    "name": "hryvinskyi/magento2-customer-sign-in",
+    "description": "The customer sign-in engine for Magento 2: the pool of sign-in methods, a customer's factors and recovery codes, the pending sign-in between a first and a second step, the verification gate that finishes it, and the e-mails that tell a customer their sign-in methods changed.",
+    "type": "magento2-module",
+    "version": "1.0.0",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Volodymyr Hryvinskyi",
+            "email": "volodymyr@hryvinskyi.com"
+        }
+    ],
+    "require": {
+        "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
+        "hryvinskyi/magento2-clock": "^1.0",
+        "hryvinskyi/magento2-customer-sign-in-api": "^1.0",
+        "hryvinskyi/magento2-rate-limit": "^1.1",
+        "hryvinskyi/magento2-verification-code": "^1.0",
+        "magento/framework": "*",
+        "magento/module-authorization": "*",
+        "magento/module-backend": "*",
+        "magento/module-config": "*",
+        "magento/module-cron": "*",
+        "magento/module-customer": "*",
+        "magento/module-email": "*",
+        "magento/module-integration": "*",
+        "magento/module-store": "*",
+        "psr/log": "^1.1 || ^2.0 || ^3.0"
+    },
+    "require-dev": {
+        "magento/module-customer-graph-ql": "*",
+        "magento/module-graph-ql": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "Hryvinskyi\\CustomerSignIn\\": ""
+        }
+    }
+}

@@ -1,0 +1,103 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) 2026. Volodymyr Hryvinskyi. All rights reserved.
+ * Author: Volodymyr Hryvinskyi <volodymyr@hryvinskyi.com>
+ * GitHub: https://github.com/hryvinskyi
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <section id="customer_sign_in" translate="label" sortOrder="135" showInDefault="1" showInWebsite="1"
+                 showInStore="1">
+            <label>Sign-in Methods</label>
+            <tab>customer</tab>
+            <resource>Hryvinskyi_CustomerSignIn::config</resource>
+            <group id="general" translate="label" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>General</label>
+                <field id="pending_lifetime" translate="label comment" type="text" sortOrder="10" showInDefault="1"
+                       showInWebsite="1" canRestore="1">
+                    <label>Second Step Time Limit (minutes)</label>
+                    <comment>How long a customer has for the second step after the first one passed.</comment>
+                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                </field>
+                <field id="pending_attempts" translate="label comment" type="text" sortOrder="20" showInDefault="1"
+                       showInWebsite="1" canRestore="1">
+                    <label>Second Step Attempts</label>
+                    <comment>Wrong entries after which the customer must start signing in again.</comment>
+                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                </field>
+                <field id="verify_failures_per_hour" translate="label comment" type="text" sortOrder="30"
+                       showInDefault="1" showInWebsite="1" canRestore="1">
+                    <label>Wrong Second Step Entries per Hour</label>
+                    <comment>Across all sign-ins of one customer. When reached, the second step is refused until the hour has passed.</comment>
+                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                </field>
+                <field id="recent_sign_in_window" translate="label comment" type="text" sortOrder="40"
+                       showInDefault="1" showInWebsite="1" canRestore="1">
+                    <label>Recent Sign-in Window (minutes)</label>
+                    <comment>A customer must have signed in this recently to add or remove a sign-in method.</comment>
+                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                </field>
+                <field id="require_second_step" translate="label comment" type="select" sortOrder="45"
+                       showInDefault="1" showInWebsite="1" canRestore="1">
+                    <label>Require a Second Step</label>
+                    <comment>Customers of the chosen groups who have no second sign-in step are sent to Sign-in &amp; Security to set one up when they open a page that needs a signed-in customer, such as My Account. Applies only while at least one sign-in method that can serve as a second step is switched on for the website.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="require_second_step_groups" translate="label" type="multiselect" sortOrder="46"
+                       showInDefault="1" showInWebsite="1" canRestore="1">
+                    <label>Customer Groups That Need a Second Step</label>
+                    <source_model>Magento\Customer\Model\Config\Source\Group\Multiselect</source_model>
+                    <backend_model>Hryvinskyi\CustomerSignIn\Model\Config\Backend\SecondStepGroups</backend_model>
+                    <validate>required-entry</validate>
+                    <depends>
+                        <field id="require_second_step">1</field>
+                    </depends>
+                </field>
+                <field id="notify" translate="label comment" type="select" sortOrder="50" showInDefault="1"
+                       showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Email Customers About Changes</label>
+                    <comment>When a sign-in method is added or removed, and when a recovery code is used.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="sender_identity" translate="label" type="select" sortOrder="60" showInDefault="1"
+                       showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Email Sender</label>
+                    <source_model>Magento\Config\Model\Config\Source\Email\Identity</source_model>
+                    <depends>
+                        <field id="notify">1</field>
+                    </depends>
+                </field>
+                <field id="template_factor_added" translate="label comment" type="select" sortOrder="70"
+                       showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Sign-in Method Added Email Template</label>
+                    <comment>Email template chosen based on theme fallback when "Default" option is selected.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Email\Template</source_model>
+                    <depends>
+                        <field id="notify">1</field>
+                    </depends>
+                </field>
+                <field id="template_factor_removed" translate="label comment" type="select" sortOrder="80"
+                       showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Sign-in Method Removed Email Template</label>
+                    <comment>Email template chosen based on theme fallback when "Default" option is selected.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Email\Template</source_model>
+                    <depends>
+                        <field id="notify">1</field>
+                    </depends>
+                </field>
+                <field id="template_recovery_code_used" translate="label comment" type="select" sortOrder="90"
+                       showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Recovery Code Used Email Template</label>
+                    <comment>Email template chosen based on theme fallback when "Default" option is selected.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Email\Template</source_model>
+                    <depends>
+                        <field id="notify">1</field>
+                    </depends>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>

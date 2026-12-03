@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) 2026. Volodymyr Hryvinskyi. All rights reserved.
+ * Author: Volodymyr Hryvinskyi <volodymyr@hryvinskyi.com>
+ * GitHub: https://github.com/hryvinskyi
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <customer_sign_in>
+            <general>
+                <pending_lifetime>10</pending_lifetime>
+                <pending_attempts>5</pending_attempts>
+                <verify_failures_per_hour>10</verify_failures_per_hour>
+                <recent_sign_in_window>15</recent_sign_in_window>
+                <require_second_step>0</require_second_step>
+                <require_second_step_groups/>
+                <notify>1</notify>
+                <sender_identity>general</sender_identity>
+                <template_factor_added>customer_sign_in_general_template_factor_added</template_factor_added>
+                <template_factor_removed>customer_sign_in_general_template_factor_removed</template_factor_removed>
+                <template_recovery_code_used>customer_sign_in_general_template_recovery_code_used</template_recovery_code_used>
+            </general>
+        </customer_sign_in>
+    </default>
+</config>

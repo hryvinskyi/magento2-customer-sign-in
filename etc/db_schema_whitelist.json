@@ -1,0 +1,56 @@
+{
+    "hryvinskyi_customer_sign_in_factor": {
+        "column": {
+            "factor_id": true,
+            "customer_id": true,
+            "method_code": true,
+            "label": true,
+            "created_at": true,
+            "last_used_at": true
+        },
+        "index": {
+            "HRYVINSKYI_CUSTOMER_SIGN_IN_FACTOR_CUSTOMER_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "HRYVINSKYI_CSTR_SIGN_IN_FACTOR_CSTR_ID_CSTR_ENTT_ENTT_ID": true
+        }
+    },
+    "hryvinskyi_customer_sign_in_recovery_code": {
+        "column": {
+            "code_id": true,
+            "factor_id": true,
+            "code_hash": true,
+            "used_at": true
+        },
+        "index": {
+            "HRYVINSKYI_CUSTOMER_SIGN_IN_RECOVERY_CODE_FACTOR_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_D0D8EA6E6C9E7C5B35D7BEA1F29EAEB1": true
+        }
+    },
+    "hryvinskyi_customer_sign_in_pending": {
+        "column": {
+            "pending_id": true,
+            "token_hash": true,
+            "customer_id": true,
+            "website_id": true,
+            "first_method_code": true,
+            "started_at": true,
+            "entries_used": true,
+            "max_entries": true,
+            "closed_at": true
+        },
+        "index": {
+            "HRYVINSKYI_CUSTOMER_SIGN_IN_PENDING_CUSTOMER_ID": true,
+            "HRYVINSKYI_CUSTOMER_SIGN_IN_PENDING_STARTED_AT": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "HRYVINSKYI_CUSTOMER_SIGN_IN_PENDING_TOKEN_HASH": true,
+            "HRYVINSKYI_CSTR_SIGN_IN_PENDING_CSTR_ID_CSTR_ENTT_ENTT_ID": true
+        }
+    }
+}

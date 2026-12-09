@@ -2,7 +2,7 @@
     "name": "hryvinskyi/magento2-customer-sign-in",
     "description": "The customer sign-in engine for Magento 2: the pool of sign-in methods, a customer's factors and recovery codes, the pending sign-in between a first and a second step, the verification gate that finishes it, and the e-mails that tell a customer their sign-in methods changed.",
     "type": "magento2-module",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "license": "MIT",
     "authors": [
         {
@@ -30,6 +30,16 @@
     "require-dev": {
         "magento/module-customer-graph-ql": "*",
         "magento/module-graph-ql": "*"
+    },
+    "suggest": {
+        "hryvinskyi/magento2-customer-sign-in-admin-ui": "The Sign-in methods tab on the admin customer page",
+        "hryvinskyi/magento2-customer-sign-in-email": "Sign-in with an emailed code or link",
+        "hryvinskyi/magento2-customer-sign-in-frontend": "The storefront pages: the second step, Sign-in & Security and the recovery codes",
+        "hryvinskyi/magento2-customer-sign-in-gdpr": "Adds a customer's sign-in methods to the data-subject requests of hryvinskyi/magento2-gdpr",
+        "hryvinskyi/magento2-customer-sign-in-passkey": "Sign-in and second step with a passkey",
+        "hryvinskyi/magento2-customer-sign-in-persistent": "Keeps Remember Me from remembering a customer whose sign-in waits for its second step",
+        "hryvinskyi/magento2-customer-sign-in-sms": "Second step with a code in a text message",
+        "hryvinskyi/magento2-customer-sign-in-totp": "Second step with an authenticator app"
     },
     "autoload": {
         "files": [

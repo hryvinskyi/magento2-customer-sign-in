@@ -9,21 +9,28 @@ declare(strict_types=1);
 
 namespace Hryvinskyi\CustomerSignIn\Test\Integration\Model;
 
+use Hryvinskyi\CustomerSignIn\Model\EnrolmentValidator;
+use Hryvinskyi\CustomerSignIn\Model\FactorEnrolment;
 use Hryvinskyi\CustomerSignIn\Test\Integration\Fixture\EnforcingTestMethod;
 use Hryvinskyi\CustomerSignIn\Test\Integration\Fixture\Objects;
 use Hryvinskyi\CustomerSignIn\Test\Integration\Fixture\SentMails;
 use Hryvinskyi\CustomerSignIn\Test\Integration\Fixture\TestMethods;
 use Hryvinskyi\CustomerSignInApi\Api\CustomerFactorsInterface;
 use Hryvinskyi\CustomerSignInApi\Api\Data\FactorInterface;
+use Hryvinskyi\CustomerSignInApi\Api\EnrolmentAdmissionInterface;
 use Hryvinskyi\CustomerSignInApi\Api\Exception\SignInRefusedException;
+use Hryvinskyi\CustomerSignInApi\Api\FactorChangeListenerInterface;
 use Hryvinskyi\CustomerSignInApi\Api\FactorDataWriterInterface;
+use Hryvinskyi\CustomerSignInApi\Api\FactorDetailsProviderInterface;
 use Hryvinskyi\CustomerSignInApi\Api\FactorEnrolmentInterface;
 use Hryvinskyi\CustomerSignInApi\Api\RemovalActor;
 use Magento\Customer\Test\Fixture\Customer as CustomerFixture;
+use Magento\Framework\Phrase;
 use Magento\Store\Model\ScopeInterface;
 use Magento\TestFramework\Fixture\Config;
 use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Fixture\DbIsolation;
+use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -232,6 +239,98 @@ class FactorEnrolmentTest extends TestCase
         self::assertFalse($this->factors()->requiresVerification($customerId));
     }
 
+    #[DataFixture(CustomerFixture::class, as: 'customer')]
+    public function testAnEnrolmentAdmissionsRefusalIsThrownAndNothingIsWritten(): void
+    {
+        $customerId = $this->customerId();
+        $admission = new class implements EnrolmentAdmissionInterface {
+            public function refusal(int $customerId): Phrase
+            {
+                return __('Confirm your e-mail address before you add a sign-in method.');
+            }
+        };
+        $validator = Bootstrap::getObjectManager()->create(EnrolmentValidator::class, ['admissions' => $admission]);
+        self::assertInstanceOf(EnrolmentValidator::class, $validator);
+        $enrolment = $this->enrolmentWith(['validator' => $validator]);
+
+        try {
+            $enrolment->enrol($customerId, EnforcingTestMethod::CODE, 'My phone', $this->writer());
+            self::fail('The refused enrolment went through.');
+        } catch (SignInRefusedException $refusal) {
+            self::assertSame('Confirm your e-mail address before you add a sign-in method.', $refusal->getMessage());
+        }
+
+        self::assertSame([], $this->factors()->listFor($customerId));
+    }
+
+    /**
+     * One row for each way a factor is removed
+     *
+     * @return array<string, array{bool}>
+     */
+    public static function removalWays(): array
+    {
+        return [
+            'one factor' => [false],
+            'every factor' => [true],
+        ];
+    }
+
+    /**
+     * The details provider answers from the factor's stored row, so its answer shows whether it ran before the delete
+     *
+     * @param bool $all
+     */
+    #[DataProvider('removalWays'), DataFixture(CustomerFixture::class, as: 'customer')]
+    public function testTheListenersGetTheDetailsOfAFactorReadWhileItWasStillStored(bool $all): void
+    {
+        $customerId = $this->customerId();
+        $details = new class implements FactorDetailsProviderInterface {
+            public function detailsOf(FactorInterface $factor): array
+            {
+                $connection = Objects::connection();
+                $stored = $connection->fetchOne(
+                    $connection->select()
+                        ->from(Objects::table('hryvinskyi_customer_sign_in_factor'), ['label'])
+                        ->where('factor_id = ?', $factor->getFactorId())
+                );
+
+                return ['Stored as' => $stored ?: 'nothing'];
+            }
+        };
+        $listener = new class implements FactorChangeListenerInterface {
+            /** @var list<string> */
+            public array $heard = [];
+
+            public function added(FactorInterface $factor, array $details): void
+            {
+                $this->heard[] = 'added: ' . implode(', ', $details);
+            }
+
+            public function removed(FactorInterface $factor, RemovalActor $actor, array $details): void
+            {
+                $this->heard[] = 'removed: ' . implode(', ', $details);
+            }
+
+            public function recoveryCodeUsed(int $customerId): void
+            {
+            }
+        };
+        $enrolment = $this->enrolmentWith(['details' => $details, 'listeners' => $listener]);
+        $factorId = $enrolment->enrol($customerId, EnforcingTestMethod::CODE, 'My phone', $this->writer())
+            ->getFactor()
+            ->getFactorId();
+
+        if ($all) {
+            $enrolment->removeAll($customerId, RemovalActor::Customer);
+        } else {
+            $enrolment->remove($customerId, $factorId, RemovalActor::Customer);
+        }
+
+        self::assertSame(['added: My phone', 'removed: My phone'], $listener->heard);
+        self::assertSame([], $this->factors()->listFor($customerId));
+    }
+
     /**
      * The id of the customer's recovery factor
      *
@@ -297,6 +396,20 @@ class FactorEnrolmentTest extends TestCase
             {
             }
         };
+    }
+
+    /**
+     * An enrolment the container builds with some collaborators of the test's own
+     *
+     * @param array<string, object> $collaborators
+     * @return FactorEnrolment
+     */
+    private function enrolmentWith(array $collaborators): FactorEnrolment
+    {
+        $enrolment = Bootstrap::getObjectManager()->create(FactorEnrolment::class, $collaborators);
+        self::assertInstanceOf(FactorEnrolment::class, $enrolment);
+
+        return $enrolment;
     }
 
     private function enrolment(): FactorEnrolmentInterface

@@ -12,6 +12,7 @@ namespace Hryvinskyi\CustomerSignIn\Model\Notification;
 use Hryvinskyi\Clock\Api\StoreClocksInterface;
 use Hryvinskyi\CustomerSignIn\Model\FactorChangeNotificationSettingsInterface;
 use Hryvinskyi\CustomerSignInApi\Api\Data\FactorInterface;
+use Hryvinskyi\CustomerSignInApi\Api\FactorChangeListenerInterface;
 use Hryvinskyi\CustomerSignInApi\Api\RemovalActor;
 use Hryvinskyi\CustomerSignInApi\Api\SignInMethodPoolInterface;
 use Magento\Customer\Api\CustomerNameGenerationInterface;
@@ -27,10 +28,10 @@ use Psr\Log\LoggerInterface;
  *
  * The e-mail names the method and the factor and says when the change happened; it never holds a code or a secret.
  * Nothing is sent when notifications are off for the customer's store view, nor for a removal a data-erasure run
- * made: that run answers to the person for it. A message that cannot be sent is logged
- * and dropped: the change it reports stands.
+ * made: that run answers to the person for it. A message that cannot be sent is logged and dropped: the change it
+ * reports stands. The factor's details are for the store's staff and are not shown to the customer.
  */
-class EmailFactorChangeNotifier implements FactorChangeNotifierInterface
+class EmailFactorChangeNotifier implements FactorChangeListenerInterface
 {
     private const DATE_FORMAT = 'Y-m-d H:i';
 
@@ -59,7 +60,7 @@ class EmailFactorChangeNotifier implements FactorChangeNotifierInterface
     /**
      * @inheritDoc
      */
-    public function added(FactorInterface $factor): void
+    public function added(FactorInterface $factor, array $details): void
     {
         $this->send(FactorChangeNotificationSettingsInterface::NOTIFICATION_FACTOR_ADDED, $factor->getCustomerId(), [
             'method_label' => $this->methodLabel($factor),
@@ -70,7 +71,7 @@ class EmailFactorChangeNotifier implements FactorChangeNotifierInterface
     /**
      * @inheritDoc
      */
-    public function removed(FactorInterface $factor, RemovalActor $actor): void
+    public function removed(FactorInterface $factor, RemovalActor $actor, array $details): void
     {
         if ($actor === RemovalActor::Erasure) {
             return;

@@ -10,12 +10,15 @@ declare(strict_types=1);
 namespace Hryvinskyi\CustomerSignIn\Test\Integration\Fixture;
 
 use Hryvinskyi\CustomerSignIn\Model\CustomerFactors;
+use Hryvinskyi\CustomerSignIn\Model\EnrolmentValidator;
 use Hryvinskyi\CustomerSignIn\Model\FactorEnrolment;
 use Hryvinskyi\CustomerSignIn\Model\Guard\PasswordSignInGuard;
 use Hryvinskyi\CustomerSignIn\Model\Method\RecoveryMethod;
 use Hryvinskyi\CustomerSignIn\Model\MethodPool;
 use Hryvinskyi\CustomerSignIn\Model\Notification\EmailFactorChangeNotifier;
+use Hryvinskyi\CustomerSignIn\Model\Notification\FactorChangeListeners;
 use Hryvinskyi\CustomerSignIn\Model\RecoveryCodes;
+use Hryvinskyi\CustomerSignIn\Model\SecondStepFactors;
 use Hryvinskyi\CustomerSignIn\Model\SecondStepRequirement;
 use Hryvinskyi\CustomerSignIn\Model\SignInFlow;
 use Hryvinskyi\CustomerSignIn\Model\VerificationGate;
@@ -42,9 +45,12 @@ class TestMethods
     private const HOLDERS = [
         MethodPool::class,
         CustomerFactors::class,
+        SecondStepFactors::class,
+        EnrolmentValidator::class,
         FactorEnrolment::class,
         RecoveryCodes::class,
         EmailFactorChangeNotifier::class,
+        FactorChangeListeners::class,
         SignInFlow::class,
         VerificationGate::class,
         PasswordSignInGuard::class,

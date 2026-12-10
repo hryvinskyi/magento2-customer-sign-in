@@ -31,14 +31,15 @@ interface PendingSignInStoreInterface
      * Get the session's pending sign-in, or why there is none
      *
      * A lookup leaves the pending sign-in as it found it: one past its lifetime is answered as expired by every
-     * lookup, until it is closed.
+     * lookup, until it is closed; one closed once every entry it allows was used is answered as used up by every
+     * lookup, until the session forgets it (a discard, or a new pending sign-in).
      *
      * @return PendingSignIn|PendingSignInAbsence The open pending sign-in, or why there is none
      */
     public function get(): PendingSignIn|PendingSignInAbsence;
 
     /**
-     * Close the session's pending sign-in, whether it can still be finished or has outlived its lifetime
+     * Close the session's pending sign-in, whatever state it is in, and forget it
      *
      * After it, a lookup finds none.
      *
@@ -56,6 +57,8 @@ interface PendingSignInStoreInterface
 
     /**
      * Close a pending sign-in, so that nothing finishes it any more
+     *
+     * The session still holds it: when every entry it allows was used, a lookup tells so.
      *
      * @param PendingSignIn $pending
      * @return void

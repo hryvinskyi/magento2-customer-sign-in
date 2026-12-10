@@ -47,7 +47,8 @@ class EmailFactorChangeNotifierTest extends TestCase
 
         $notifier->removed(
             new Factor(3, 7, 'app', 'My phone', new \DateTimeImmutable('2026-01-02 03:04:05')),
-            $actor
+            $actor,
+            []
         );
 
         self::assertSame($sent, $mail->flags);

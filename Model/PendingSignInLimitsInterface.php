@@ -15,7 +15,7 @@ namespace Hryvinskyi\CustomerSignIn\Model;
 interface PendingSignInLimitsInterface
 {
     /**
-     * How long a pending sign-in lives, at least one minute
+     * How long a pending sign-in lives, at least one minute and at most a day
      *
      * @param int $websiteId
      * @return int Seconds

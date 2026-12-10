@@ -20,6 +20,7 @@ use Hryvinskyi\CustomerSignInApi\Api\SignInFlowInterface;
 use Hryvinskyi\CustomerSignInApi\Api\SignInMethodInterface;
 use Hryvinskyi\CustomerSignInApi\Api\SignInMethodPoolInterface;
 use Hryvinskyi\CustomerSignInApi\Api\SignInRole;
+use Hryvinskyi\CustomerSignInApi\Api\SignInPassedListenerInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 
 /**
@@ -29,29 +30,35 @@ use Magento\Framework\Exception\NoSuchEntityException;
  * step. While customer accounts are kept per website, an account signs in only on the website it belongs to: a proof
  * made for it elsewhere opens nothing and starts nothing. The session opens when no second step is due, or when the
  * method can also answer one, because its own proof already counts as both steps; otherwise a pending sign-in waits
- * in the session, replacing any older one.
+ * in the session, replacing any older one. Only a session opened by a method that can also answer a second step is
+ * told to the store's step listeners as passed: a method that only signs in proved no second step, so a guess of what
+ * it asks for never counts as one.
  */
 class SignInFlow implements SignInFlowInterface
 {
     /**
      * @param SignInMethodPoolInterface $methods
      * @param CustomerFactorsInterface $factors
+     * @param SecondStepFactorsInterface $secondStepFactors
      * @param PendingSignInStoreInterface $pendings
      * @param SessionOpenerInterface $opener
      * @param CurrentWebsiteInterface $website
      * @param CustomerAccountScopeInterface $accounts
      * @param SignInOutcomeFactoryInterface $outcomes
      * @param PendingSignInInterfaceFactory $pendingViews
+     * @param SignInPassedListenerInterface $passedListeners
      */
     public function __construct(
         private readonly SignInMethodPoolInterface $methods,
         private readonly CustomerFactorsInterface $factors,
+        private readonly SecondStepFactorsInterface $secondStepFactors,
         private readonly PendingSignInStoreInterface $pendings,
         private readonly SessionOpenerInterface $opener,
         private readonly CurrentWebsiteInterface $website,
         private readonly CustomerAccountScopeInterface $accounts,
         private readonly SignInOutcomeFactoryInterface $outcomes,
-        private readonly PendingSignInInterfaceFactory $pendingViews
+        private readonly PendingSignInInterfaceFactory $pendingViews,
+        private readonly SignInPassedListenerInterface $passedListeners
     ) {
     }
 
@@ -69,10 +76,12 @@ class SignInFlow implements SignInFlowInterface
             return $this->outcomes->refused(RefusalReason::WrongWebsite, null);
         }
 
-        if (in_array(SignInRole::Verification, $method->getRoles(), true)
-            || !$this->factors->requiresVerification($customerId)
-        ) {
+        $provesASecondStep = in_array(SignInRole::Verification, $method->getRoles(), true);
+        if ($provesASecondStep || !$this->factors->requiresVerification($customerId)) {
             $this->opener->open($customerId);
+            if ($provesASecondStep) {
+                $this->passedListeners->passed($customerId, $websiteId);
+            }
 
             return $this->outcomes->signedIn();
         }
@@ -101,6 +110,19 @@ class SignInFlow implements SignInFlowInterface
             'verificationFactors' => $this->verificationFactors($pending->getCustomerId()),
             'failedAttempts' => $pending->getEntriesUsed(),
         ]);
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function pendingEndedBy(): ?RefusalReason
+    {
+        $pending = $this->pendings->get();
+        if ($pending instanceof PendingSignInAbsence) {
+            return $pending === PendingSignInAbsence::None ? null : $pending->refusalReason();
+        }
+
+        return $pending->attemptsLeft() === 0 ? RefusalReason::AttemptsExhausted : null;
     }
 
     /**
@@ -152,16 +174,9 @@ class SignInFlow implements SignInFlowInterface
      */
     private function verificationFactors(int $customerId): array
     {
-        $methods = $this->methods->all();
-
         return array_values(array_filter(
             $this->factors->listFor($customerId),
-            static function (FactorInterface $factor) use ($methods): bool {
-                $roles = ($methods[$factor->getMethodCode()] ?? null)?->getRoles() ?? [];
-
-                return in_array(SignInRole::Verification, $roles, true)
-                    || in_array(SignInRole::Recovery, $roles, true);
-            }
+            fn (FactorInterface $factor): bool => $this->secondStepFactors->answersASecondStep($factor)
         ));
     }
 }

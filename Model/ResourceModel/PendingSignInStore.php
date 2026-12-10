@@ -26,6 +26,10 @@ use Magento\Framework\App\ResourceConnection;
  * entries are counted by the row, not the session: an entry is reserved by one conditional UPDATE, so requests that
  * run in parallel on one session, each having read the same count, can still not use more entries than the row
  * allows. Session storage offers no such increment, and Magento's session locking is often switched off.
+ *
+ * A row is closed, never deleted, when its sign-in ends; the daily purge deletes it later. The session keeps its
+ * token after a close, so a row closed with every entry used still tells the session why its sign-in ended; a discard
+ * also takes the token out of the session, so that a cancelled, replaced or finished sign-in leaves nothing to tell.
  */
 class PendingSignInStore implements PendingSignInStoreInterface
 {
@@ -107,12 +111,10 @@ class PendingSignInStore implements PendingSignInStoreInterface
             $connection->select()
                 ->from($this->table())
                 ->where('token_hash = ?', $this->tokenHash($token))
-                ->where('closed_at IS NULL')
         );
         if (!is_array($row)) {
             return PendingSignInAbsence::None;
         }
-
         $pending = $this->pendings->create([
             'pendingId' => (int) $this->values->text($row, 'pending_id'),
             'customerId' => (int) $this->values->text($row, 'customer_id'),
@@ -122,6 +124,9 @@ class PendingSignInStore implements PendingSignInStoreInterface
             'entriesUsed' => (int) $this->values->text($row, 'entries_used'),
             'maxEntries' => (int) $this->values->text($row, 'max_entries'),
         ]);
+        if (($row['closed_at'] ?? null) !== null) {
+            return $pending->attemptsLeft() === 0 ? PendingSignInAbsence::UsedUp : PendingSignInAbsence::None;
+        }
         $lifetime = $this->settings->pendingLifetimeSeconds($pending->getWebsiteId());
         if ($pending->isExpiredAt($this->clock->now(), $lifetime)) {
             return PendingSignInAbsence::Expired;
@@ -144,6 +149,7 @@ class PendingSignInStore implements PendingSignInStoreInterface
             ['closed_at' => $this->values->dateTime($this->clock->now())],
             ['token_hash = ?' => $this->tokenHash($token), 'closed_at IS NULL']
         );
+        $this->storage->unsetData(self::SESSION_KEY);
     }
 
     /**

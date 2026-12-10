@@ -9,14 +9,18 @@ declare(strict_types=1);
 
 namespace Hryvinskyi\CustomerSignIn\Model;
 
+use Hryvinskyi\CustomerSignIn\Api\SettingNumberInterface;
+use Hryvinskyi\CustomerSignIn\Model\Config\Source\SecondStepCoverage;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Model\ScopeInterface;
 
 /**
  * Reads the settings of the `customer_sign_in/general` group
  *
- * A number that is missing, not a whole number or below its floor takes its shipped default, so a mistyped value
- * never turns a limit off.
+ * A number is read by the suite's one rule for number settings: a value that is not written with digits alone or is
+ * below 1, a missing one included, takes its shipped default, so a mistyped value never turns a limit off. The time
+ * limit of a second step is at most a day: the daily purge deletes every pending sign-in started more than a day ago,
+ * so a longer limit would end a pending sign-in that is still live.
  */
 class SignInSettings implements
     PendingSignInLimitsInterface,
@@ -31,20 +35,25 @@ class SignInSettings implements
     private const RECENT_SIGN_IN_WINDOW = 'customer_sign_in/general/recent_sign_in_window';
     private const REQUIRE_SECOND_STEP = 'customer_sign_in/general/require_second_step';
     private const REQUIRE_SECOND_STEP_GROUPS = 'customer_sign_in/general/require_second_step_groups';
+    private const REQUIRE_SECOND_STEP_COVERAGE = 'customer_sign_in/general/require_second_step_coverage';
     private const NOTIFY = 'customer_sign_in/general/notify';
     private const SENDER_IDENTITY = 'customer_sign_in/general/sender_identity';
     private const TEMPLATE = 'customer_sign_in/general/template_%s';
 
     private const DEFAULT_PENDING_LIFETIME_MINUTES = 10;
+    private const MAX_PENDING_LIFETIME_MINUTES = 1440;
     private const DEFAULT_PENDING_ATTEMPTS = 5;
     private const DEFAULT_VERIFY_FAILURES_PER_HOUR = 10;
     private const DEFAULT_RECENT_SIGN_IN_WINDOW_MINUTES = 15;
 
     /**
      * @param ScopeConfigInterface $config
+     * @param SettingNumberInterface $numbers
      */
-    public function __construct(private readonly ScopeConfigInterface $config)
-    {
+    public function __construct(
+        private readonly ScopeConfigInterface $config,
+        private readonly SettingNumberInterface $numbers
+    ) {
     }
 
     /**
@@ -52,7 +61,10 @@ class SignInSettings implements
      */
     public function pendingLifetimeSeconds(int $websiteId): int
     {
-        return 60 * $this->positive(self::PENDING_LIFETIME, $websiteId, self::DEFAULT_PENDING_LIFETIME_MINUTES);
+        return 60 * min(
+            $this->positive(self::PENDING_LIFETIME, $websiteId, self::DEFAULT_PENDING_LIFETIME_MINUTES),
+            self::MAX_PENDING_LIFETIME_MINUTES
+        );
     }
 
     /**
@@ -89,6 +101,15 @@ class SignInSettings implements
     public function secondStepRequired(int $websiteId): bool
     {
         return $this->config->isSetFlag(self::REQUIRE_SECOND_STEP, ScopeInterface::SCOPE_WEBSITE, $websiteId);
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function coversAllGroups(int $websiteId): bool
+    {
+        return $this->config->getValue(self::REQUIRE_SECOND_STEP_COVERAGE, ScopeInterface::SCOPE_WEBSITE, $websiteId)
+            === SecondStepCoverage::ALL;
     }
 
     /**
@@ -141,15 +162,15 @@ class SignInSettings implements
      *
      * @param string $path
      * @param int $websiteId
-     * @param int $default
+     * @param int $default What a value that is no such number gives
      * @return int
      */
     private function positive(string $path, int $websiteId, int $default): int
     {
-        $value = $this->config->getValue($path, ScopeInterface::SCOPE_WEBSITE, $websiteId);
-        $number = is_scalar($value) ? filter_var($value, FILTER_VALIDATE_INT) : false;
-
-        return is_int($number) && $number >= 1 ? $number : $default;
+        return $this->numbers->wholeNumber(
+            $this->config->getValue($path, ScopeInterface::SCOPE_WEBSITE, $websiteId),
+            1
+        ) ?? $default;
     }
 
     /**

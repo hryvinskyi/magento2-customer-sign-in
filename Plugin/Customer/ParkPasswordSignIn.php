@@ -23,8 +23,10 @@ use Magento\Customer\Model\Session;
  * event is not dispatched. What the password check's own announcement of the login already wrote into the session
  * is erased, so the guest session carries none of the customer's data. For everyone else the session opens as
  * before; when it opens right after the customer's password was verified, it is stamped as a sign-in that proved
- * identity. A session opened without a password check in the request (an administrator signed in as the customer, a
- * switch of store view, a registration) is opened unchanged and never stamped.
+ * identity. A registration counts as such a check, since the person set the password in the same request: the session
+ * it opens is stamped too, and a new account has no factor, so nothing is parked. A session opened without a password
+ * check in the request (an administrator signed in as the customer, a switch of store view) is opened unchanged and
+ * never stamped.
  */
 class ParkPasswordSignIn
 {

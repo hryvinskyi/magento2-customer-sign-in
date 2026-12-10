@@ -42,7 +42,7 @@ class SecondStepRequirementTest extends TestCase
 
     /**
      * @param bool $switchedOn
-     * @param list<int> $groups
+     * @param list<int>|null $groups The chosen groups, or null to cover every group
      * @param list<MethodFake> $methods
      * @param bool $hasEnforcingFactor
      * @param int $customerId
@@ -53,7 +53,7 @@ class SecondStepRequirementTest extends TestCase
     #[DataProvider('cases')]
     public function testWhomTheRequirementCoversAndWhoOwesASecondStep(
         bool $switchedOn,
-        array $groups,
+        ?array $groups,
         array $methods,
         bool $hasEnforcingFactor,
         int $customerId,
@@ -62,7 +62,11 @@ class SecondStepRequirementTest extends TestCase
     ): void {
         $settings = new SettingsFake();
         $settings->secondStepRequired[self::WEBSITE] = $switchedOn;
-        $settings->secondStepGroups[self::WEBSITE] = $groups;
+        if ($groups === null) {
+            $settings->coversAllGroups = [self::WEBSITE];
+        } else {
+            $settings->secondStepGroups[self::WEBSITE] = $groups;
+        }
         $requirement = $this->requirement($settings, $methods, $hasEnforcingFactor);
 
         self::assertSame(
@@ -75,7 +79,7 @@ class SecondStepRequirementTest extends TestCase
     }
 
     /**
-     * @return array<string, array{bool, list<int>, list<MethodFake>, bool, int, bool, bool}>
+     * @return array<string, array{bool, list<int>|null, list<MethodFake>, bool, int, bool, bool}>
      */
     public static function cases(): array
     {
@@ -117,6 +121,12 @@ class SecondStepRequirementTest extends TestCase
             ],
             'an id no customer has is neither covered nor owing' => [
                 true, [self::GENERAL], $app, false, self::UNKNOWN_CUSTOMER, false, false,
+            ],
+            'covering every group, a customer of a group nobody chose owes a second step' => [
+                true, null, $app, false, self::RETAILER_CUSTOMER, true, true,
+            ],
+            'covering every group, an id no customer has is neither covered nor owing' => [
+                true, null, $app, false, self::UNKNOWN_CUSTOMER, false, false,
             ],
         ];
     }

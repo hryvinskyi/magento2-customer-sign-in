@@ -12,8 +12,9 @@ namespace Hryvinskyi\CustomerSignIn\Model\Guard;
 /**
  * Keeps a customer's password from granting access on its own when their sign-ins need a second step
  *
- * It acts only after a password check in the same request: a session or token handed out without one (an
- * administrator signed in as the customer, a switch of store view, a registration) is none of its business.
+ * It acts only after a password check in the same request, and a registration counts as one, since the person set
+ * the password in that request. A session or token handed out without one (an administrator signed in as the
+ * customer, a switch of store view) is none of its business.
  */
 interface PasswordSignInGuardInterface
 {

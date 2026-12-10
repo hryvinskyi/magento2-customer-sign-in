@@ -48,15 +48,17 @@ class SecondStepRequirement implements SecondStepRequirementInterface
         if (!$this->settings->secondStepRequired($websiteId)) {
             return false;
         }
-        $groups = $this->settings->secondStepGroups($websiteId);
-        if ($groups === []) {
+        $all = $this->settings->coversAllGroups($websiteId);
+        $groups = $all ? [] : $this->settings->secondStepGroups($websiteId);
+        if (!$all && $groups === []) {
             return false;
         }
         if (!$this->canBeMet($websiteId)) {
             return false;
         }
+        $group = $this->groupOf($customerId);
 
-        return in_array($this->groupOf($customerId), $groups, true);
+        return $group !== null && ($all || in_array($group, $groups, true));
     }
 
     /**

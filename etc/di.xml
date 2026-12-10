@@ -26,6 +26,20 @@
                 type="Hryvinskyi\CustomerSignIn\Model\RecentSignIn"/>
     <preference for="Hryvinskyi\CustomerSignInApi\Api\SecondStepRequirementInterface"
                 type="Hryvinskyi\CustomerSignIn\Model\SecondStepRequirement"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\FactorChangeListenerInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\Notification\FactorChangeListeners"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\FactorDetailsProviderInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\FactorDetails"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\EnrolmentAdmissionInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\EnrolmentAdmissions"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\VerificationAdmissionInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\VerificationAdmissions"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\VerificationClaimInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\VerificationClaims"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\SignInPassedListenerInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\SignInPassedListeners"/>
+    <preference for="Hryvinskyi\CustomerSignInApi\Api\SecondStepFailedListenerInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\SecondStepFailedListeners"/>
 
     <preference for="Hryvinskyi\CustomerSignInApi\Api\Data\FactorInterface"
                 type="Hryvinskyi\CustomerSignIn\Model\Data\Factor"/>
@@ -48,6 +62,22 @@
                 type="Hryvinskyi\CustomerSignIn\Model\ResourceModel\PendingSignInStore"/>
     <preference for="Hryvinskyi\CustomerSignIn\Model\TransactionInterface"
                 type="Hryvinskyi\CustomerSignIn\Model\ResourceModel\Transaction"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Api\SettingNumberInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\SettingNumber"/>
+    <!-- The backend models of the suite's number fields, one per least value; a field whose least value does more than
+         bound the number configures its own, naming what it does in leastMeaning -->
+    <virtualType name="Hryvinskyi\CustomerSignIn\Model\Config\Backend\NumberOfOneOrMore"
+                 type="Hryvinskyi\CustomerSignIn\Model\Config\Backend\SettingNumberValue">
+        <arguments>
+            <argument name="least" xsi:type="number">1</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Hryvinskyi\CustomerSignIn\Model\Config\Backend\NumberOfZeroOrMore"
+                 type="Hryvinskyi\CustomerSignIn\Model\Config\Backend\SettingNumberValue">
+        <arguments>
+            <argument name="least" xsi:type="number">0</argument>
+        </arguments>
+    </virtualType>
     <preference for="Hryvinskyi\CustomerSignIn\Model\PendingSignInLimitsInterface"
                 type="Hryvinskyi\CustomerSignIn\Model\SignInSettings"/>
     <preference for="Hryvinskyi\CustomerSignIn\Model\VerifyFailureLimitInterface"
@@ -66,8 +96,6 @@
                 type="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionOpener"/>
     <preference for="Hryvinskyi\CustomerSignIn\Model\Session\SignInStampInterface"
                 type="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionSignInStamp"/>
-    <preference for="Hryvinskyi\CustomerSignIn\Model\Notification\FactorChangeNotifierInterface"
-                type="Hryvinskyi\CustomerSignIn\Model\Notification\EmailFactorChangeNotifier"/>
     <preference for="Hryvinskyi\CustomerSignIn\Model\Guard\PasswordCheckRegistryInterface"
                 type="Hryvinskyi\CustomerSignIn\Model\Guard\PasswordCheckRegistry"/>
     <preference for="Hryvinskyi\CustomerSignIn\Model\Guard\PasswordSignInGuardInterface"
@@ -76,6 +104,12 @@
                 type="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionSignedInCustomer"/>
     <preference for="Hryvinskyi\CustomerSignIn\Model\Session\LoginTracesInterface"
                 type="Hryvinskyi\CustomerSignIn\Model\Session\CustomerSessionLoginTraces"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\FailureBudgetInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\FailureBudget"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\SecondStepFactorsInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\SecondStepFactors"/>
+    <preference for="Hryvinskyi\CustomerSignIn\Model\EnrolmentValidatorInterface"
+                type="Hryvinskyi\CustomerSignIn\Model\EnrolmentValidator"/>
 
     <!-- Methods join the pool only from a global di.xml: an area di.xml naming this argument replaces the list. -->
     <type name="Hryvinskyi\CustomerSignIn\Model\MethodPool">
@@ -83,6 +117,45 @@
             <argument name="methods" xsi:type="array">
                 <item name="recovery" xsi:type="object">Hryvinskyi\CustomerSignIn\Model\Method\RecoveryMethod</item>
             </argument>
+        </arguments>
+    </type>
+
+    <!-- The pools below take items only from a global di.xml: an area di.xml naming an argument replaces its list. -->
+    <type name="Hryvinskyi\CustomerSignIn\Model\Notification\FactorChangeListeners">
+        <arguments>
+            <argument name="listeners" xsi:type="array">
+                <item name="customer_email" xsi:type="object">Hryvinskyi\CustomerSignIn\Model\Notification\EmailFactorChangeNotifier</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Hryvinskyi\CustomerSignIn\Model\FactorDetails">
+        <arguments>
+            <argument name="providers" xsi:type="array"/>
+        </arguments>
+    </type>
+    <type name="Hryvinskyi\CustomerSignIn\Model\EnrolmentAdmissions">
+        <arguments>
+            <argument name="admissions" xsi:type="array"/>
+        </arguments>
+    </type>
+    <type name="Hryvinskyi\CustomerSignIn\Model\VerificationAdmissions">
+        <arguments>
+            <argument name="admissions" xsi:type="array"/>
+        </arguments>
+    </type>
+    <type name="Hryvinskyi\CustomerSignIn\Model\VerificationClaims">
+        <arguments>
+            <argument name="claims" xsi:type="array"/>
+        </arguments>
+    </type>
+    <type name="Hryvinskyi\CustomerSignIn\Model\SignInPassedListeners">
+        <arguments>
+            <argument name="listeners" xsi:type="array"/>
+        </arguments>
+    </type>
+    <type name="Hryvinskyi\CustomerSignIn\Model\SecondStepFailedListeners">
+        <arguments>
+            <argument name="listeners" xsi:type="array"/>
         </arguments>
     </type>
 

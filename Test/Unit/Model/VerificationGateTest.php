@@ -9,12 +9,15 @@ declare(strict_types=1);
 
 namespace Hryvinskyi\CustomerSignIn\Test\Unit\Model;
 
+use Hryvinskyi\CustomerSignIn\Model\FailureBudget;
 use Hryvinskyi\CustomerSignIn\Model\MethodPool;
+use Hryvinskyi\CustomerSignIn\Model\SecondStepFactors;
 use Hryvinskyi\CustomerSignIn\Model\VerificationGate;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\ClockFake;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\CurrentWebsiteFake;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\CustomerFactorsFake;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\FactorEnrolmentFake;
+use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\GateRulesFake;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\MethodFake;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\OutcomeFactoryFake;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\PendingSignInStoreFake;
@@ -82,6 +85,10 @@ class VerificationGateTest extends TestCase
      */
     private CurrentWebsiteFake $website;
     /**
+     * @var GateRulesFake
+     */
+    private GateRulesFake $rules;
+    /**
      * @var VerificationGate
      */
     private VerificationGate $gate;
@@ -106,30 +113,32 @@ class VerificationGateTest extends TestCase
         $this->opener = new SessionOpenerFake();
         $this->limiter = new RateLimiterFake($this->clock);
         $this->website = new CurrentWebsiteFake(self::WEBSITE);
+        $this->rules = new GateRulesFake();
 
         $this->gate = new VerificationGate(
             pendings: $this->pendings,
-            factors: $this->factors,
-            methods: new MethodPool([
+            secondStepFactors: new SecondStepFactors($this->factors, new MethodPool([
                 'app' => new MethodFake('app', [SignInRole::Verification, SignInRole::Enforcement]),
                 'email' => new MethodFake('email', [SignInRole::SignIn]),
                 'old_app' => new MethodFake('old_app', [SignInRole::Verification, SignInRole::Enforcement], false),
                 'recovery' => new MethodFake('recovery', [SignInRole::Recovery]),
-            ]),
+            ])),
             enrolment: $this->enrolment,
             opener: $this->opener,
-            limiter: $this->limiter,
-            rules: new RuleFactoryFake(),
-            settings: new SettingsFake(),
+            budget: new FailureBudget($this->limiter, new RuleFactoryFake(), new SettingsFake()),
             website: $this->website,
             outcomes: new OutcomeFactoryFake(),
-            logger: new NullLogger()
+            logger: new NullLogger(),
+            admissions: $this->rules,
+            claims: $this->rules,
+            passedListeners: $this->rules,
+            failedListeners: $this->rules
         );
     }
 
     /**
-     * Each row breaks one condition and every condition checked after it, with the hourly budget spent too: the
-     * reason given is the first in the order, and nothing is checked, counted or opened
+     * Each row breaks one condition and every condition checked after it, with a store's admission refusing and the
+     * hourly budget spent too: the reason given is the first in the order, and nothing is checked, counted or opened
      *
      * @return array<string, array{0: bool, 1: int, 2: int, 3: RefusalReason, 4?: bool}>
      */
@@ -169,11 +178,13 @@ class VerificationGateTest extends TestCase
         $this->pendings->outlived = $outlived;
         $this->website->websiteId = $website;
         $this->limiter->spend(self::BUDGET, (string) self::CUSTOMER, 10);
+        $this->rules->admission = RefusalReason::TooManyFailures;
 
         $outcome = $this->gate->verify($factorId, $this->check(true));
 
         self::assertSame([SignInOutcomeKind::Refused, $reason], [$outcome->getKind(), $outcome->getRefusalReason()]);
         self::assertSame(0, $this->checks);
+        self::assertSame(0, $this->rules->claims);
         self::assertSame([], $this->opener->opened);
         self::assertSame(
             $pending && !$outlived ? 0 : null,
@@ -204,8 +215,14 @@ class VerificationGateTest extends TestCase
         );
         self::assertNull($this->pendings->current, 'The password is needed again: no pending sign-in is left.');
         self::assertSame(
-            RefusalReason::NoPending,
-            $this->gate->verify(self::APP, $this->check(true))->getRefusalReason()
+            array_fill(0, 5, [self::CUSTOMER, self::WEBSITE]),
+            $this->rules->failed,
+            'Every wrong entry is told as failed, the one that used the last entry too.'
+        );
+        self::assertSame(
+            RefusalReason::AttemptsExhausted,
+            $this->gate->verify(self::APP, $this->check(true))->getRefusalReason(),
+            'A later entry is told why the sign-in ended, and is never checked.'
         );
         self::assertSame([], $this->opener->opened);
     }
@@ -233,6 +250,42 @@ class VerificationGateTest extends TestCase
         self::assertSame(SignInOutcomeKind::SignedIn, $afterTheHour->getKind());
         self::assertSame($checksBefore + 1, $this->checks, 'The refused right entry was never checked.');
         self::assertSame([self::CUSTOMER], $this->opener->opened);
+    }
+
+    public function testAnAdmissionsRefusalComesBeforeTheBudgetAndSpendsNothing(): void
+    {
+        $this->pendings->start(self::CUSTOMER, self::WEBSITE, 'password');
+        $this->rules->admission = RefusalReason::TooManyFailures;
+
+        $outcome = $this->gate->verify(self::APP, $this->check(true));
+
+        self::assertSame(
+            [SignInOutcomeKind::Refused, RefusalReason::TooManyFailures, 5],
+            [$outcome->getKind(), $outcome->getRefusalReason(), $outcome->getAttemptsLeft()]
+        );
+        self::assertSame(0, $this->pendings->current?->getEntriesUsed());
+        self::assertSame([0, 0], [$this->checks, $this->rules->claims]);
+    }
+
+    public function testAClaimsRefusalSpendsTheEntryWithoutACheck(): void
+    {
+        $this->pendings->start(self::CUSTOMER, self::WEBSITE, 'password');
+        $this->rules->claim = RefusalReason::TooManyFailures;
+
+        $outcome = $this->gate->verify(self::APP, $this->check(true));
+
+        self::assertSame(
+            [SignInOutcomeKind::Refused, RefusalReason::TooManyFailures, 4],
+            [$outcome->getKind(), $outcome->getRefusalReason(), $outcome->getAttemptsLeft()]
+        );
+        self::assertSame(1, $this->pendings->current?->getEntriesUsed());
+        self::assertSame(0, $this->checks);
+        self::assertSame([[], [], []], [$this->opener->opened, $this->rules->passed, $this->rules->failed]);
+        self::assertSame(
+            0,
+            $this->limiter->counted(self::BUDGET, (string) self::CUSTOMER),
+            'An entry that was never checked is no failure of the customer\'s budget.'
+        );
     }
 
     public function testASpentBudgetLeavesThePendingSignInsEntriesUntouched(): void
@@ -310,6 +363,8 @@ class VerificationGateTest extends TestCase
 
         self::assertSame(SignInOutcomeKind::SignedIn, $outcome->getKind());
         self::assertSame([self::CUSTOMER], $this->opener->opened);
+        self::assertSame([[self::CUSTOMER, self::WEBSITE]], $this->rules->passed);
+        self::assertSame(1, $this->rules->claims, 'The entry was claimed before its check.');
         self::assertSame([$factorId], $this->enrolment->markedUsed);
         self::assertNull($this->pendings->current);
         self::assertSame(0, $this->limiter->counted(self::BUDGET, (string) self::CUSTOMER));

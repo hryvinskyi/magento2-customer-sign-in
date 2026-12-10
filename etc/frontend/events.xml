@@ -12,4 +12,8 @@
         <observer name="hryvinskyi_customer_sign_in_forget_sign_in_stamp"
                   instance="Hryvinskyi\CustomerSignIn\Observer\ForgetSignInStamp"/>
     </event>
+    <event name="customer_register_success">
+        <observer name="hryvinskyi_customer_sign_in_count_registration_as_password_check"
+                  instance="Hryvinskyi\CustomerSignIn\Observer\CountRegistrationAsPasswordCheck"/>
+    </event>
 </config>

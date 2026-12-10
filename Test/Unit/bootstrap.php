@@ -67,3 +67,10 @@ if (class_exists(\Magento\Framework\TestFramework\Unit\Autoloader\GeneratedClass
         $generatedCodeAutoloader->load($className);
     });
 }
+
+// Magento's translate function, which the root autoloader does not load: classes that build
+// \Magento\Framework\Phrase messages call it.
+$translate = $vendorDir . '/magento/framework/Phrase/__.php';
+if (!function_exists('__') && is_file($translate)) {
+    require_once $translate;
+}

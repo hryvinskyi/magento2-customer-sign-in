@@ -2,7 +2,7 @@
     "name": "hryvinskyi/magento2-customer-sign-in",
     "description": "The customer sign-in engine for Magento 2: the pool of sign-in methods, a customer's factors and recovery codes, the pending sign-in between a first and a second step, the verification gate that finishes it, and the e-mails that tell a customer their sign-in methods changed.",
     "type": "magento2-module",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "license": "MIT",
     "authors": [
         {
@@ -13,7 +13,7 @@
     "require": {
         "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
         "hryvinskyi/magento2-clock": "^1.0",
-        "hryvinskyi/magento2-customer-sign-in-api": "^1.0",
+        "hryvinskyi/magento2-customer-sign-in-api": "^1.1",
         "hryvinskyi/magento2-rate-limit": "^1.1",
         "hryvinskyi/magento2-verification-code": "^1.0",
         "magento/framework": "*",
@@ -38,6 +38,8 @@
         "hryvinskyi/magento2-customer-sign-in-gdpr": "Adds a customer's sign-in methods to the data-subject requests of hryvinskyi/magento2-gdpr",
         "hryvinskyi/magento2-customer-sign-in-passkey": "Sign-in and second step with a passkey",
         "hryvinskyi/magento2-customer-sign-in-persistent": "Keeps Remember Me from remembering a customer whose sign-in waits for its second step",
+        "hryvinskyi/magento2-customer-sign-in-protection": "Locks an account after wrong second-step codes, limits failures per network and sends security alerts",
+        "hryvinskyi/magento2-customer-sign-in-set-up-confirmation": "Email confirmation before a customer's first second-step method",
         "hryvinskyi/magento2-customer-sign-in-sms": "Second step with a code in a text message",
         "hryvinskyi/magento2-customer-sign-in-totp": "Second step with an authenticator app"
     },

@@ -10,66 +10,64 @@ declare(strict_types=1);
 namespace Hryvinskyi\CustomerSignIn\Model;
 
 use Hryvinskyi\CustomerSignIn\Model\Session\SessionOpenerInterface;
-use Hryvinskyi\CustomerSignInApi\Api\CustomerFactorsInterface;
 use Hryvinskyi\CustomerSignInApi\Api\Data\FactorInterface;
 use Hryvinskyi\CustomerSignInApi\Api\Data\SignInOutcomeInterface;
 use Hryvinskyi\CustomerSignInApi\Api\FactorEnrolmentInterface;
 use Hryvinskyi\CustomerSignInApi\Api\RefusalReason;
-use Hryvinskyi\CustomerSignInApi\Api\SignInMethodPoolInterface;
-use Hryvinskyi\CustomerSignInApi\Api\SignInRole;
+use Hryvinskyi\CustomerSignInApi\Api\SecondStepFailedListenerInterface;
+use Hryvinskyi\CustomerSignInApi\Api\SignInPassedListenerInterface;
+use Hryvinskyi\CustomerSignInApi\Api\VerificationAdmissionInterface;
+use Hryvinskyi\CustomerSignInApi\Api\VerificationClaimInterface;
 use Hryvinskyi\CustomerSignInApi\Api\VerificationGateInterface;
-use Hryvinskyi\RateLimit\Api\Data\RateLimitRuleInterface;
-use Hryvinskyi\RateLimit\Api\RateLimitRuleFactoryInterface;
-use Hryvinskyi\RateLimit\Api\RuleRateLimiterInterface;
-use Magento\Framework\Exception\NoSuchEntityException;
 use Psr\Log\LoggerInterface;
 
 /**
  * Finishes the second step of the session's pending sign-in
  *
- * Refusals come in a fixed order, each before the method's check runs: no pending sign-in, or one that outlived
- * its lifetime (closed by this refusal, so that any lookup before it still found it expired), a pending sign-in of
- * another website, a factor of another customer, a factor whose method can neither verify nor recover, and the
- * customer's hourly budget of failed entries spent. Then one entry of the pending sign-in is reserved by its store;
- * without one the pending sign-in is discarded and the check never runs, so parallel requests cannot check more
- * often than the pending sign-in allows. A check that passes opens the session; one that fails, or throws, is
- * counted on the budget, and the entry that used the last one discards the pending sign-in.
+ * Refusals come in a fixed order, each before the method's check runs: no pending sign-in, one whose entries were
+ * used up, or one that outlived its lifetime (closed by this refusal, so that any lookup before it still found it
+ * expired), a pending sign-in of another website, a factor of another customer, a factor whose method can neither
+ * verify nor recover, a refusal of one of the store's admissions, and the customer's hourly budget of failed entries
+ * spent. None of them spends anything. Then one entry of the pending sign-in is reserved by its store; without one
+ * the pending sign-in is closed and the check never runs, so parallel requests cannot check more often than the
+ * pending sign-in allows. The store's claims are asked next: one may count the entry, and a refusal spends it without
+ * a check. A check that passes opens the session and is told to the step listeners as passed; one that fails, or
+ * throws, is counted on the budget and told as failed, and the entry that used the last one closes the pending
+ * sign-in, which the session still holds, so that later lookups say its entries were used up.
  *
- * The budget is a sliding window of an hour per customer across pending sign-ins. It is checked without being
- * counted, and only failures count. When the limiter cannot count, the check goes on: the per-sign-in entries still
- * bound it exactly. A factor of a method switched off for the website still answers: switching a method off does not
- * lock out the customers who have it.
+ * The budget is the customer's, across pending sign-ins; it is checked without being counted, and only failures
+ * count. A factor of a method switched off for the website still answers: switching a method off does not lock out
+ * the customers who have it.
  */
 class VerificationGate implements VerificationGateInterface
 {
-    private const BUDGET_BUCKET = 'customer_sign_in_verify';
-    private const BUDGET_WINDOW_SECONDS = 3600;
-
     /**
      * @param PendingSignInStoreInterface $pendings
-     * @param CustomerFactorsInterface $factors
-     * @param SignInMethodPoolInterface $methods
+     * @param SecondStepFactorsInterface $secondStepFactors
      * @param FactorEnrolmentInterface $enrolment
      * @param SessionOpenerInterface $opener
-     * @param RuleRateLimiterInterface $limiter
-     * @param RateLimitRuleFactoryInterface $rules
-     * @param VerifyFailureLimitInterface $settings
+     * @param FailureBudgetInterface $budget
      * @param CurrentWebsiteInterface $website
      * @param SignInOutcomeFactoryInterface $outcomes
      * @param LoggerInterface $logger
+     * @param VerificationAdmissionInterface $admissions
+     * @param VerificationClaimInterface $claims
+     * @param SignInPassedListenerInterface $passedListeners
+     * @param SecondStepFailedListenerInterface $failedListeners
      */
     public function __construct(
         private readonly PendingSignInStoreInterface $pendings,
-        private readonly CustomerFactorsInterface $factors,
-        private readonly SignInMethodPoolInterface $methods,
+        private readonly SecondStepFactorsInterface $secondStepFactors,
         private readonly FactorEnrolmentInterface $enrolment,
         private readonly SessionOpenerInterface $opener,
-        private readonly RuleRateLimiterInterface $limiter,
-        private readonly RateLimitRuleFactoryInterface $rules,
-        private readonly VerifyFailureLimitInterface $settings,
+        private readonly FailureBudgetInterface $budget,
         private readonly CurrentWebsiteInterface $website,
         private readonly SignInOutcomeFactoryInterface $outcomes,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly VerificationAdmissionInterface $admissions,
+        private readonly VerificationClaimInterface $claims,
+        private readonly SignInPassedListenerInterface $passedListeners,
+        private readonly SecondStepFailedListenerInterface $failedListeners
     ) {
     }
 
@@ -90,16 +88,20 @@ class VerificationGate implements VerificationGateInterface
         if ($pending->getWebsiteId() !== $this->website->getId()) {
             return $this->outcomes->refused(RefusalReason::WrongWebsite, $left);
         }
-        $factor = $this->pendingCustomersFactor($pending, $factorId);
+        $factor = $this->secondStepFactors->customersFactor($pending->getCustomerId(), $factorId);
         if ($factor === null) {
             return $this->outcomes->refused(RefusalReason::NotYours, $left);
         }
-        if (!$this->answersASecondStep($factor)) {
+        if (!$this->secondStepFactors->answersASecondStep($factor)) {
             return $this->outcomes->refused(RefusalReason::MethodNotAllowed, $left);
         }
-        $budget = $this->budget($pending);
-        $subject = (string) $pending->getCustomerId();
-        if ($this->limiter->consume($budget, $subject, 0)->getRemaining() === 0) {
+        $customerId = $pending->getCustomerId();
+        $websiteId = $pending->getWebsiteId();
+        $admission = $this->admissions->refusal($customerId, $websiteId);
+        if ($admission !== null) {
+            return $this->outcomes->refused($admission, $left);
+        }
+        if ($this->budget->isSpent($customerId, $websiteId)) {
             return $this->outcomes->refused(RefusalReason::TooManyFailures, $left);
         }
         if (!$this->pendings->reserveEntry($pending)) {
@@ -107,16 +109,22 @@ class VerificationGate implements VerificationGateInterface
 
             return $this->outcomes->refused(RefusalReason::AttemptsExhausted, null);
         }
+        $claim = $this->claims->claim($customerId, $websiteId);
+        if ($claim !== null) {
+            return $this->outcomes->refused($claim, $pending->attemptsLeftAfterOneMore());
+        }
 
         if ($this->passes($check, $factor)) {
             $this->pendings->close($pending);
             $this->enrolment->markUsed($factor->getFactorId());
-            $this->opener->open($pending->getCustomerId());
+            $this->opener->open($customerId);
+            $this->passedListeners->passed($customerId, $websiteId);
 
             return $this->outcomes->signedIn();
         }
 
-        $this->limiter->consume($budget, $subject, 1);
+        $this->budget->countFailure($customerId, $websiteId);
+        $this->failedListeners->failed($customerId, $websiteId);
         $left = $pending->attemptsLeftAfterOneMore();
         if ($left === 0) {
             $this->pendings->close($pending);
@@ -125,55 +133,6 @@ class VerificationGate implements VerificationGateInterface
         }
 
         return $this->outcomes->refused(RefusalReason::WrongCode, $left);
-    }
-
-    /**
-     * The factor, when it belongs to the customer of the pending sign-in
-     *
-     * @param PendingSignIn $pending
-     * @param int $factorId
-     * @return FactorInterface|null
-     */
-    private function pendingCustomersFactor(PendingSignIn $pending, int $factorId): ?FactorInterface
-    {
-        try {
-            return $this->factors->get($pending->getCustomerId(), $factorId);
-        } catch (NoSuchEntityException) {
-            return null;
-        }
-    }
-
-    /**
-     * Whether the factor's method can answer a second step, switched on or not
-     *
-     * @param FactorInterface $factor
-     * @return bool
-     */
-    private function answersASecondStep(FactorInterface $factor): bool
-    {
-        try {
-            $roles = $this->methods->get($factor->getMethodCode())->getRoles();
-        } catch (NoSuchEntityException) {
-            return false;
-        }
-
-        return in_array(SignInRole::Verification, $roles, true) || in_array(SignInRole::Recovery, $roles, true);
-    }
-
-    /**
-     * The customer's hourly budget of failed entries
-     *
-     * @param PendingSignIn $pending
-     * @return RateLimitRuleInterface
-     */
-    private function budget(PendingSignIn $pending): RateLimitRuleInterface
-    {
-        return $this->rules->create(
-            RateLimitRuleInterface::SLIDING_WINDOW,
-            self::BUDGET_BUCKET,
-            $this->settings->verifyFailuresPerHour($pending->getWebsiteId()),
-            self::BUDGET_WINDOW_SECONDS
-        );
     }
 
     /**

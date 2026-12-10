@@ -59,6 +59,21 @@ class SettingsFake implements
     }
 
     /**
+     * Websites whose requirement covers every customer group
+     *
+     * @var list<int>
+     */
+    public array $coversAllGroups = [];
+
+    /**
+     * @inheritDoc
+     */
+    public function coversAllGroups(int $websiteId): bool
+    {
+        return in_array($websiteId, $this->coversAllGroups, true);
+    }
+
+    /**
      * @var int
      */
     public int $recentSignInWindowSeconds = 900;

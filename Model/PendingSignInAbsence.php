@@ -17,7 +17,7 @@ use Hryvinskyi\CustomerSignInApi\Api\RefusalReason;
 enum PendingSignInAbsence
 {
     /**
-     * The session holds no open pending sign-in: none was started, or it was finished, discarded or replaced
+     * The session holds no pending sign-in: none was started, or it was finished, discarded or replaced
      */
     case None;
 
@@ -25,6 +25,11 @@ enum PendingSignInAbsence
      * The session's pending sign-in outlived its lifetime and has not been closed yet
      */
     case Expired;
+
+    /**
+     * The session's pending sign-in was closed once every entry it allows was used, and the session still holds it
+     */
+    case UsedUp;
 
     /**
      * The refusal a second step meets for this absence
@@ -36,6 +41,7 @@ enum PendingSignInAbsence
         return match ($this) {
             self::None => RefusalReason::NoPending,
             self::Expired => RefusalReason::Expired,
+            self::UsedUp => RefusalReason::AttemptsExhausted,
         };
     }
 }

@@ -29,4 +29,14 @@ interface SecondStepRequirementSettingsInterface
      * @return list<int> Group ids; a stored entry that is not a whole number of zero or more is left out
      */
     public function secondStepGroups(int $websiteId): array;
+
+    /**
+     * Whether the website's requirement covers every customer group, groups created later included
+     *
+     * When it does, the chosen groups are not read.
+     *
+     * @param int $websiteId
+     * @return bool
+     */
+    public function coversAllGroups(int $websiteId): bool;
 }

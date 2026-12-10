@@ -16,6 +16,7 @@
                 <verify_failures_per_hour>10</verify_failures_per_hour>
                 <recent_sign_in_window>15</recent_sign_in_window>
                 <require_second_step>0</require_second_step>
+                <require_second_step_coverage>groups</require_second_step_coverage>
                 <require_second_step_groups/>
                 <notify>1</notify>
                 <sender_identity>general</sender_identity>

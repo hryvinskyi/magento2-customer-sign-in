@@ -11,13 +11,13 @@ namespace Hryvinskyi\CustomerSignIn\Model;
 
 use Hryvinskyi\Clock\Api\UtcClockInterface;
 use Hryvinskyi\CustomerSignIn\Model\Method\RecoveryMethod;
-use Hryvinskyi\CustomerSignIn\Model\Notification\FactorChangeNotifierInterface;
 use Hryvinskyi\CustomerSignIn\Model\Recovery\RecoveryCodeFormat;
 use Hryvinskyi\CustomerSignIn\Model\Recovery\RecoveryCodeHasher;
 use Hryvinskyi\CustomerSignIn\Model\Recovery\RecoveryCodeStoreInterface;
 use Hryvinskyi\CustomerSignIn\Model\Recovery\RecoverySet;
 use Hryvinskyi\CustomerSignInApi\Api\CustomerFactorsInterface;
 use Hryvinskyi\CustomerSignInApi\Api\Exception\SignInRefusedException;
+use Hryvinskyi\CustomerSignInApi\Api\FactorChangeListenerInterface;
 use Hryvinskyi\CustomerSignInApi\Api\RecoveryCodesInterface;
 
 /**
@@ -35,7 +35,7 @@ class RecoveryCodes implements RecoveryCodesInterface
      * @param RecoveryCodeHasher $hasher
      * @param RecoveryCodeFormat $format
      * @param TransactionInterface $transaction
-     * @param FactorChangeNotifierInterface $notifier
+     * @param FactorChangeListenerInterface $listeners
      * @param UtcClockInterface $clock
      */
     public function __construct(
@@ -45,7 +45,7 @@ class RecoveryCodes implements RecoveryCodesInterface
         private readonly RecoveryCodeHasher $hasher,
         private readonly RecoveryCodeFormat $format,
         private readonly TransactionInterface $transaction,
-        private readonly FactorChangeNotifierInterface $notifier,
+        private readonly FactorChangeListenerInterface $listeners,
         private readonly UtcClockInterface $clock
     ) {
     }
@@ -99,7 +99,7 @@ class RecoveryCodes implements RecoveryCodesInterface
             if (!$this->codes->markUsed($codeId, $this->clock->now())) {
                 return false;
             }
-            $this->notifier->recoveryCodeUsed($customerId);
+            $this->listeners->recoveryCodeUsed($customerId);
 
             return true;
         }

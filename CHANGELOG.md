@@ -5,6 +5,63 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-10
+
+### Added
+- Pools for a store's own rules, filled from a global `etc/di.xml`: factor-change listeners
+  (`Model\Notification\FactorChangeListeners`, `listeners`), factor details (`Model\FactorDetails`, `providers`),
+  enrolment admissions (`Model\EnrolmentAdmissions`), verification admissions and claims
+  (`Model\VerificationAdmissions`, `Model\VerificationClaims`) sign-in listeners
+  (`Model\SignInPassedListeners`) and second-step failure listeners (`Model\SecondStepFailedListeners`).
+- The verification gate asks the admissions before the hourly budget and the claims after the entry is reserved, and
+  tells the listeners about every check that passed or failed. A first step by a method that also verifies (a
+  passkey) tells the sign-in listeners too; a first step by a method that only signs in (a password, an e-mailed
+  code) does not, since it proved no second step.
+- `FactorEnrolmentInterface::enrol()` asks the enrolment admissions before it writes anything.
+- A removed factor's details are read before its method's data is deleted, and given to the listeners.
+- **Who Needs a Second Step** (`customer_sign_in/general/require_second_step_coverage`): `all` covers every customer
+  group, groups created later included; `groups`, the default, keeps the chosen groups.
+
+- `Api\SettingNumberInterface` (`@api`): the suite's one rule for number settings. A stored value is a number only
+  when it is an integer or a text of digits alone and is not below the setting's least value; anything else, a missing
+  value included, is none, and the reader takes its shipped default.
+- `Model\Config\Backend\SettingNumberValue`: the backend model that refuses, on save in the admin and through
+  `bin/magento config:set`, a number setting the rule does not take at the field's least value, with
+  `"<value>" is not a whole number of <least> or more written with digits alone.` and, when the field configures one, a
+  sentence on what the least value does (`leastMeaning`). Its virtual types `Model\Config\Backend\NumberOfOneOrMore`
+  and `Model\Config\Backend\NumberOfZeroOrMore` are the backend models of the suite's number fields, and of a store's
+  own. A value written into `app/etc/env.php` or `app/etc/config.php` by hand, or stored by code, is not checked.
+- `SignInFlowInterface::pendingEndedBy()`: an expired pending sign-in answers `Expired`, one whose entries were used
+  up answers `AttemptsExhausted`, also after the wrong entry that used the last one closed it. The session keeps the
+  closed sign-in until the customer starts another one, cancels it, or signs in; then it answers null.
+- Composer suggests `hryvinskyi/magento2-customer-sign-in-protection` and
+  `hryvinskyi/magento2-customer-sign-in-set-up-confirmation`.
+
+### Changed
+- The four numbers of **General** (**Second Step Time Limit**, **Second Step Attempts**, **Wrong Second Step Entries
+  per Hour**, **Recent Sign-in Window**) are read by `Api\SettingNumberInterface`: a value with spaces around it or a
+  sign (` 15 `, `+15`), which was read as its number, is now read as the default. The four are refused on save when
+  they are no whole number of 1 or more written with digits alone.
+- **Second Step Time Limit** (`customer_sign_in/general/pending_lifetime`) is at most 1440 minutes (a day): a larger
+  value is read as 1440, and the admin field refuses it. The daily purge deletes pending sign-ins started more than a
+  day ago, so a longer limit would end a pending sign-in that is still live.
+- The verification gate's hourly failure budget and its factor checks, and the enrolment's checks of the admissions,
+  the method and the name, are classes of their own (`Model\FailureBudget`, `Model\SecondStepFactors`,
+  `Model\EnrolmentValidator`); behaviour is unchanged.
+- Factor-change listeners run once the enrolment's transaction is written. Inside a transaction the caller holds open,
+  that is before the caller commits.
+- A storefront registration counts as a password check: the session it opens is a recent sign-in, so a new customer
+  adds their first sign-in method without signing in again.
+- The customer e-mail about factor changes is the first listener of the factor-change pool.
+- A second-step entry sent after the pending sign-in's entries were used up is refused with `AttemptsExhausted`
+  (`There were too many wrong entries. Sign in again.` on the storefront) instead of `NoPending`.
+- Opening the customer session closes and forgets the session's pending sign-in, whatever its state; one past its
+  time limit was left open before.
+
+### Removed
+- The internal `Model\Notification\FactorChangeNotifierInterface`; a store's own reaction to a change is a
+  factor-change listener.
+
 ## [1.0.1] - 2026-12-09
 
 ### Added

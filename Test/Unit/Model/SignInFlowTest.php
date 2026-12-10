@@ -10,9 +10,11 @@ declare(strict_types=1);
 namespace Hryvinskyi\CustomerSignIn\Test\Unit\Model;
 
 use Hryvinskyi\CustomerSignIn\Model\MethodPool;
+use Hryvinskyi\CustomerSignIn\Model\SecondStepFactors;
 use Hryvinskyi\CustomerSignIn\Model\SignInFlow;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\ClockFake;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\CurrentWebsiteFake;
+use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\GateRulesFake;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\CustomerAccountScopeFake;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\CustomerFactorsFake;
 use Hryvinskyi\CustomerSignIn\Test\Unit\Fake\MethodFake;
@@ -28,8 +30,9 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The end of a first step: the session opens, or a pending sign-in waits for the second step, or the method is
- * refused, or the account belongs to another website than the request's while accounts are kept per website; and
- * cancelling closes the waiting sign-in, one that outlived its lifetime included
+ * refused, or the account belongs to another website than the request's while accounts are kept per website; only a
+ * first step that also proved a second step is told to the passed listeners; cancelling closes the waiting sign-in,
+ * one that outlived its lifetime included; and a session whose pending sign-in can no longer be answered says why
  */
 class SignInFlowTest extends TestCase
 {
@@ -54,6 +57,10 @@ class SignInFlowTest extends TestCase
      */
     private CustomerAccountScopeFake $accounts;
     /**
+     * @var GateRulesFake
+     */
+    private GateRulesFake $steps;
+    /**
      * @var SignInFlow
      */
     private SignInFlow $flow;
@@ -66,21 +73,25 @@ class SignInFlowTest extends TestCase
         $this->factors = new CustomerFactorsFake();
         $this->opener = new SessionOpenerFake();
         $this->accounts = new CustomerAccountScopeFake(true, self::WEBSITE);
+        $this->steps = new GateRulesFake();
 
+        $methods = new MethodPool([
+            'email' => new MethodFake('email', [SignInRole::SignIn]),
+            'device_key' => new MethodFake('device_key', [SignInRole::SignIn, SignInRole::Verification]),
+            'magic' => new MethodFake('magic', [SignInRole::SignIn], false),
+            'app' => new MethodFake('app', [SignInRole::Verification, SignInRole::Enforcement]),
+        ]);
         $this->flow = new SignInFlow(
-            methods: new MethodPool([
-                'email' => new MethodFake('email', [SignInRole::SignIn]),
-                'device_key' => new MethodFake('device_key', [SignInRole::SignIn, SignInRole::Verification]),
-                'magic' => new MethodFake('magic', [SignInRole::SignIn], false),
-                'app' => new MethodFake('app', [SignInRole::Verification, SignInRole::Enforcement]),
-            ]),
+            methods: $methods,
             factors: $this->factors,
+            secondStepFactors: new SecondStepFactors($this->factors, $methods),
             pendings: $this->pendings,
             opener: $this->opener,
             website: new CurrentWebsiteFake(self::WEBSITE),
             accounts: $this->accounts,
             outcomes: new OutcomeFactoryFake(),
-            pendingViews: $this->createMock(PendingSignInInterfaceFactory::class)
+            pendingViews: $this->createMock(PendingSignInInterfaceFactory::class),
+            passedListeners: $this->steps
         );
     }
 
@@ -117,6 +128,7 @@ class SignInFlowTest extends TestCase
 
         self::assertSame(SignInOutcomeKind::SignedIn, $outcome->getKind());
         self::assertSame([self::CUSTOMER], $this->opener->opened);
+        self::assertSame([], $this->steps->passed, 'A method that only signs in proves no second step');
         self::assertNull($this->pendings->current);
     }
 
@@ -130,7 +142,7 @@ class SignInFlowTest extends TestCase
             [SignInOutcomeKind::VerificationRequired, 5],
             [$outcome->getKind(), $outcome->getAttemptsLeft()]
         );
-        self::assertSame([], $this->opener->opened);
+        self::assertSame([[], []], [$this->opener->opened, $this->steps->passed]);
         $pending = $this->pendings->current;
         self::assertNotNull($pending);
         self::assertSame(
@@ -147,6 +159,7 @@ class SignInFlowTest extends TestCase
 
         self::assertSame(SignInOutcomeKind::SignedIn, $outcome->getKind());
         self::assertSame([self::CUSTOMER], $this->opener->opened);
+        self::assertSame([[self::CUSTOMER, self::WEBSITE]], $this->steps->passed, 'The session it opened is told.');
         self::assertNull($this->pendings->current);
     }
 
@@ -205,5 +218,39 @@ class SignInFlowTest extends TestCase
         $this->flow->cancelPending();
 
         self::assertNull($this->pendings->current, 'No later second step is told it expired: there is none to finish');
+    }
+
+    /**
+     * @return array<string, array{string, RefusalReason|null}>
+     */
+    public static function pendingStates(): array
+    {
+        return [
+            'it outlived its lifetime' => ['outlived', RefusalReason::Expired],
+            'every entry it allows was used, and it is still open' => ['used up', RefusalReason::AttemptsExhausted],
+            'every entry it allows was used, and the last one closed it' => [
+                'used up and closed',
+                RefusalReason::AttemptsExhausted,
+            ],
+            'it can still be answered' => ['live', null],
+            'none was started, or it was finished or cancelled' => ['none', null],
+        ];
+    }
+
+    #[DataProvider('pendingStates')]
+    public function testASessionWhosePendingSignInEndedSaysWhy(string $state, ?RefusalReason $endedBy): void
+    {
+        if ($state !== 'none') {
+            $pending = $this->pendings->start(self::CUSTOMER, self::WEBSITE, 'email');
+            $this->pendings->outlived = $state === 'outlived';
+            while (str_starts_with($state, 'used up') && $this->pendings->reserveEntry($pending)) {
+                $pending = $this->pendings->current ?? $pending;
+            }
+            if ($state === 'used up and closed') {
+                $this->pendings->close($pending);
+            }
+        }
+
+        self::assertSame($endedBy, $this->flow->pendingEndedBy());
     }
 }

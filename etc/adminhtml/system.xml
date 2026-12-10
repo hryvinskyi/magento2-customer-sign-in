@@ -19,25 +19,29 @@
                 <field id="pending_lifetime" translate="label comment" type="text" sortOrder="10" showInDefault="1"
                        showInWebsite="1" canRestore="1">
                     <label>Second Step Time Limit (minutes)</label>
-                    <comment>How long a customer has for the second step after the first one passed.</comment>
-                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                    <comment>How long a customer has for the second step after the first one passed, at most 1440 minutes (a day).</comment>
+                    <backend_model>Hryvinskyi\CustomerSignIn\Model\Config\Backend\NumberOfOneOrMore</backend_model>
+                    <validate>required-entry validate-digits validate-digits-range digits-range-1-1440</validate>
                 </field>
                 <field id="pending_attempts" translate="label comment" type="text" sortOrder="20" showInDefault="1"
                        showInWebsite="1" canRestore="1">
                     <label>Second Step Attempts</label>
                     <comment>Wrong entries after which the customer must start signing in again.</comment>
+                    <backend_model>Hryvinskyi\CustomerSignIn\Model\Config\Backend\NumberOfOneOrMore</backend_model>
                     <validate>required-entry validate-digits validate-greater-than-zero</validate>
                 </field>
                 <field id="verify_failures_per_hour" translate="label comment" type="text" sortOrder="30"
                        showInDefault="1" showInWebsite="1" canRestore="1">
                     <label>Wrong Second Step Entries per Hour</label>
                     <comment>Across all sign-ins of one customer. When reached, the second step is refused until the hour has passed.</comment>
+                    <backend_model>Hryvinskyi\CustomerSignIn\Model\Config\Backend\NumberOfOneOrMore</backend_model>
                     <validate>required-entry validate-digits validate-greater-than-zero</validate>
                 </field>
                 <field id="recent_sign_in_window" translate="label comment" type="text" sortOrder="40"
                        showInDefault="1" showInWebsite="1" canRestore="1">
                     <label>Recent Sign-in Window (minutes)</label>
                     <comment>A customer must have signed in this recently to add or remove a sign-in method.</comment>
+                    <backend_model>Hryvinskyi\CustomerSignIn\Model\Config\Backend\NumberOfOneOrMore</backend_model>
                     <validate>required-entry validate-digits validate-greater-than-zero</validate>
                 </field>
                 <field id="require_second_step" translate="label comment" type="select" sortOrder="45"
@@ -46,7 +50,16 @@
                     <comment>Customers of the chosen groups who have no second sign-in step are sent to Sign-in &amp; Security to set one up when they open a page that needs a signed-in customer, such as My Account. Applies only while at least one sign-in method that can serve as a second step is switched on for the website.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
-                <field id="require_second_step_groups" translate="label" type="multiselect" sortOrder="46"
+                <field id="require_second_step_coverage" translate="label comment" type="select" sortOrder="46"
+                       showInDefault="1" showInWebsite="1" canRestore="1">
+                    <label>Who Needs a Second Step</label>
+                    <comment>All Customer Groups includes groups created later.</comment>
+                    <source_model>Hryvinskyi\CustomerSignIn\Model\Config\Source\SecondStepCoverage</source_model>
+                    <depends>
+                        <field id="require_second_step">1</field>
+                    </depends>
+                </field>
+                <field id="require_second_step_groups" translate="label" type="multiselect" sortOrder="47"
                        showInDefault="1" showInWebsite="1" canRestore="1">
                     <label>Customer Groups That Need a Second Step</label>
                     <source_model>Magento\Customer\Model\Config\Source\Group\Multiselect</source_model>
@@ -54,6 +67,7 @@
                     <validate>required-entry</validate>
                     <depends>
                         <field id="require_second_step">1</field>
+                        <field id="require_second_step_coverage">groups</field>
                     </depends>
                 </field>
                 <field id="notify" translate="label comment" type="select" sortOrder="50" showInDefault="1"

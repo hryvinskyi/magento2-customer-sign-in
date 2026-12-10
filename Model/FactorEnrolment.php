@@ -11,21 +11,21 @@ namespace Hryvinskyi\CustomerSignIn\Model;
 
 use Hryvinskyi\Clock\Api\UtcClockInterface;
 use Hryvinskyi\CustomerSignIn\Model\Method\RecoveryMethod;
-use Hryvinskyi\CustomerSignIn\Model\Notification\FactorChangeNotifierInterface;
 use Hryvinskyi\CustomerSignIn\Model\Recovery\RecoverySet;
 use Hryvinskyi\CustomerSignInApi\Api\CustomerFactorsInterface;
 use Hryvinskyi\CustomerSignInApi\Api\Data\EnrolmentResultInterface;
 use Hryvinskyi\CustomerSignInApi\Api\Data\EnrolmentResultInterfaceFactory;
 use Hryvinskyi\CustomerSignInApi\Api\Data\FactorInterface;
 use Hryvinskyi\CustomerSignInApi\Api\Exception\SignInRefusedException;
+use Hryvinskyi\CustomerSignInApi\Api\FactorChangeListenerInterface;
 use Hryvinskyi\CustomerSignInApi\Api\FactorDataWriterInterface;
+use Hryvinskyi\CustomerSignInApi\Api\FactorDetailsProviderInterface;
 use Hryvinskyi\CustomerSignInApi\Api\FactorEnrolmentInterface;
 use Hryvinskyi\CustomerSignInApi\Api\RemovalActor;
 use Hryvinskyi\CustomerSignInApi\Api\SecondStepRequirementInterface;
 use Hryvinskyi\CustomerSignInApi\Api\SignInMethodInterface;
 use Hryvinskyi\CustomerSignInApi\Api\SignInMethodPoolInterface;
 use Hryvinskyi\CustomerSignInApi\Api\SignInRole;
-use Magento\Framework\Exception\NoSuchEntityException;
 
 /**
  * Adds and removes factors, with the recovery codes that come and go with the second-step ones
@@ -33,9 +33,15 @@ use Magento\Framework\Exception\NoSuchEntityException;
  * The customer's first factor whose method makes a second step due creates the recovery codes in the same
  * transaction; removing the last such factor removes them in the same transaction. Both decide on the customer's
  * factors read with their rows locked inside that transaction, so an enrolment and a removal running at the same
- * moment decide one after the other and never leave a second-step factor without recovery codes. The customer is
- * e-mailed about each factor added or removed once the transaction is committed; the recovery codes that go with the
- * last second-step factor are not announced on their own.
+ * moment decide one after the other and never leave a second-step factor without recovery codes. The store's
+ * factor-change listeners are told about each factor added or removed once the enrolment's transaction is written,
+ * with the factor's details; a removed factor's details are read inside the transaction, before its method's data is
+ * deleted. The transaction nests inside one the caller holds open, so the listeners then run before the caller
+ * commits, and a rollback there leaves their notice about a change that did not happen. The recovery codes that go
+ * with the last second-step factor are not announced on their own.
+ *
+ * Before an enrolment writes anything, its validator asks the store's enrolment admissions and checks the method and
+ * the name; a refusal throws.
  *
  * While the second-step requirement of the website the request runs on covers a customer, the customer may not
  * remove their last second-step factor; a store administrator and a data-erasure run may. A removal decides on the
@@ -44,15 +50,15 @@ use Magento\Framework\Exception\NoSuchEntityException;
  */
 class FactorEnrolment implements FactorEnrolmentInterface
 {
-    private const MAX_LABEL_LENGTH = 128;
-
     /**
      * @param CustomerFactorsInterface $factors
      * @param FactorStoreInterface $store
      * @param SignInMethodPoolInterface $methods
      * @param RecoverySet $recoverySet
      * @param TransactionInterface $transaction
-     * @param FactorChangeNotifierInterface $notifier
+     * @param FactorChangeListenerInterface $listeners
+     * @param FactorDetailsProviderInterface $details
+     * @param EnrolmentValidatorInterface $validator
      * @param CurrentWebsiteInterface $website
      * @param UtcClockInterface $clock
      * @param EnrolmentResultInterfaceFactory $results
@@ -64,7 +70,9 @@ class FactorEnrolment implements FactorEnrolmentInterface
         private readonly SignInMethodPoolInterface $methods,
         private readonly RecoverySet $recoverySet,
         private readonly TransactionInterface $transaction,
-        private readonly FactorChangeNotifierInterface $notifier,
+        private readonly FactorChangeListenerInterface $listeners,
+        private readonly FactorDetailsProviderInterface $details,
+        private readonly EnrolmentValidatorInterface $validator,
         private readonly CurrentWebsiteInterface $website,
         private readonly UtcClockInterface $clock,
         private readonly EnrolmentResultInterfaceFactory $results,
@@ -81,8 +89,8 @@ class FactorEnrolment implements FactorEnrolmentInterface
         string $label,
         FactorDataWriterInterface $writer
     ): EnrolmentResultInterface {
-        $method = $this->enrollableMethod($methodCode);
-        $label = $this->validLabel($label);
+        $method = $this->validator->enrollableMethod($customerId, $methodCode);
+        $label = $this->validator->validLabel($label);
         $now = $this->clock->now();
         $enforces = $this->hasRole($method, SignInRole::Enforcement);
 
@@ -98,7 +106,7 @@ class FactorEnrolment implements FactorEnrolmentInterface
             }
         );
         [$factor, $recoveryCodes] = $enrolled;
-        $this->notifier->added($factor);
+        $this->listeners->added($factor, $this->details->detailsOf($factor));
 
         return $this->results->create(['factor' => $factor, 'recoveryCodes' => $recoveryCodes]);
     }
@@ -115,7 +123,8 @@ class FactorEnrolment implements FactorEnrolmentInterface
             );
         }
 
-        $this->transaction->run(function () use ($customerId, $factorId, $actor): void {
+        /** @var array<string, string> $details */
+        $details = $this->transaction->run(function () use ($customerId, $factorId, $actor, $factor): array {
             $factors = $this->store->listLockedFor($customerId);
             $secondStep = $this->secondStepFactorIds($factors);
             if ($actor === RemovalActor::Customer
@@ -127,12 +136,15 @@ class FactorEnrolment implements FactorEnrolmentInterface
                 );
             }
 
+            $details = $this->details->detailsOf($factor);
             $this->store->delete([$factorId]);
             if (array_diff($secondStep, [$factorId]) === []) {
                 $this->store->delete($this->recoveryFactorIds($factors));
             }
+
+            return $details;
         });
-        $this->notifier->removed($factor, $actor);
+        $this->listeners->removed($factor, $actor, $details);
     }
 
     /**
@@ -140,21 +152,27 @@ class FactorEnrolment implements FactorEnrolmentInterface
      */
     public function removeAll(int $customerId, RemovalActor $actor): void
     {
-        $factors = [];
-        $this->transaction->run(function () use ($customerId, &$factors): void {
+        /** @var list<array{FactorInterface, array<string, string>}> $removed */
+        $removed = $this->transaction->run(function () use ($customerId): array {
             $factors = $this->store->listLockedFor($customerId);
             if ($factors === []) {
-                return;
+                return [];
+            }
+            $removed = [];
+            foreach ($factors as $factor) {
+                if ($factor->getMethodCode() !== RecoveryMethod::CODE) {
+                    $removed[] = [$factor, $this->details->detailsOf($factor)];
+                }
             }
             $this->store->delete(array_map(
                 static fn (FactorInterface $factor): int => $factor->getFactorId(),
                 $factors
             ));
+
+            return $removed;
         });
-        foreach ($factors as $factor) {
-            if ($factor->getMethodCode() !== RecoveryMethod::CODE) {
-                $this->notifier->removed($factor, $actor);
-            }
+        foreach ($removed as [$factor, $details]) {
+            $this->listeners->removed($factor, $actor, $details);
         }
     }
 
@@ -164,52 +182,6 @@ class FactorEnrolment implements FactorEnrolmentInterface
     public function markUsed(int $factorId): void
     {
         $this->store->markUsed($factorId, $this->clock->now());
-    }
-
-    /**
-     * The method a factor may be enrolled for on the current website
-     *
-     * @param string $methodCode
-     * @return SignInMethodInterface
-     * @throws SignInRefusedException When the method is unknown, can neither sign in nor verify, or is switched off
-     */
-    private function enrollableMethod(string $methodCode): SignInMethodInterface
-    {
-        try {
-            $method = $this->methods->get($methodCode);
-        } catch (NoSuchEntityException) {
-            throw new SignInRefusedException(__('This sign-in method is not available.'));
-        }
-        if (!$this->hasRole($method, SignInRole::SignIn) && !$this->hasRole($method, SignInRole::Verification)) {
-            throw new SignInRefusedException(__('This sign-in method is not available.'));
-        }
-        if (!$method->isEnabled($this->website->getId())) {
-            throw new SignInRefusedException(__('This sign-in method is not available.'));
-        }
-
-        return $method;
-    }
-
-    /**
-     * A label without its surrounding spaces, refused when it is empty or too long
-     *
-     * @param string $label
-     * @return string
-     * @throws SignInRefusedException
-     */
-    private function validLabel(string $label): string
-    {
-        $label = trim($label);
-        if ($label === '') {
-            throw new SignInRefusedException(__('Give the sign-in method a name.'));
-        }
-        if (mb_strlen($label) > self::MAX_LABEL_LENGTH) {
-            throw new SignInRefusedException(
-                __('The name of a sign-in method can be at most %1 characters long.', self::MAX_LABEL_LENGTH)
-            );
-        }
-
-        return $label;
     }
 
     /**

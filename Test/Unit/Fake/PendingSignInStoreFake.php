@@ -18,7 +18,7 @@ use Hryvinskyi\CustomerSignIn\Model\PendingSignInStoreInterface;
  *
  * A reservation counts one entry of the pending sign-in it names while entries are left, the way the table's
  * conditional update does; the test can make every reservation fail, as a parallel request that took the last entry
- * would.
+ * would. One closed with every entry used is answered as used up until the session forgets it, as the store does.
  */
 class PendingSignInStoreFake implements PendingSignInStoreInterface
 {
@@ -41,6 +41,11 @@ class PendingSignInStoreFake implements PendingSignInStoreInterface
     public bool $outlived = false;
 
     /**
+     * @var bool
+     */
+    private bool $usedUp = false;
+
+    /**
      * @var int
      */
     private int $nextId = 1;
@@ -60,6 +65,7 @@ class PendingSignInStoreFake implements PendingSignInStoreInterface
      */
     public function start(int $customerId, int $websiteId, string $firstMethod): PendingSignIn
     {
+        $this->usedUp = false;
         $this->current = new PendingSignIn(
             $this->nextId++,
             $customerId,
@@ -80,6 +86,9 @@ class PendingSignInStoreFake implements PendingSignInStoreInterface
     {
         if ($this->current !== null && $this->outlived) {
             return PendingSignInAbsence::Expired;
+        }
+        if ($this->usedUp) {
+            return PendingSignInAbsence::UsedUp;
         }
 
         return $this->current ?? PendingSignInAbsence::None;
@@ -118,6 +127,7 @@ class PendingSignInStoreFake implements PendingSignInStoreInterface
     {
         $this->current = null;
         $this->outlived = false;
+        $this->usedUp = false;
     }
 
     /**
@@ -126,6 +136,7 @@ class PendingSignInStoreFake implements PendingSignInStoreInterface
     public function close(PendingSignIn $pending): void
     {
         if ($this->current !== null && $this->current->getPendingId() === $pending->getPendingId()) {
+            $this->usedUp = $this->current->attemptsLeft() === 0;
             $this->current = null;
         }
     }
